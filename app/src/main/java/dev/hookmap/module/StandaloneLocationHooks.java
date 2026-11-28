@@ -224,9 +224,10 @@ final class StandaloneLocationHooks {
         } else if ("Battery_Saving".equals(mode)) {
             providerMode = AndroidLocationUpdates.Mode.NETWORK;
         }
+        boolean latest = (boolean) onceLatest.invoke(option);
         return new Options(providerMode, Math.max(1_000L, (long) interval.invoke(option)),
-                (boolean) once.invoke(option) || (boolean) onceLatest.invoke(option),
-                (boolean) offset.invoke(option), (boolean) cacheEnabled.invoke(option)
+                (boolean) once.invoke(option) || latest,
+                (boolean) offset.invoke(option), !latest && (boolean) cacheEnabled.invoke(option)
                         ? Math.min(10_000L, (long) cacheLifetime.invoke(option)) : 0L);
     }
 
@@ -409,7 +410,7 @@ final class StandaloneLocationHooks {
                 try {
                     Object result;
                     synchronized (Client.this) {
-                        if (active != this || !selection.accept(location, cached)) {
+                        if (active != this || !selection.shouldDeliver(location, cached)) {
                             return;
                         }
                         result = createResult(location, config.offset, cached);
@@ -417,6 +418,9 @@ final class StandaloneLocationHooks {
                         lastOffset = config.offset;
                     }
                     boolean reachedListener = dispatch(result, config.single);
+                    if (reachedListener) {
+                        selection.delivered(location, cached);
+                    }
                     if (reachedListener && (cached != lastDeliveryCached
                             || !java.util.Objects.equals(location.getProvider(), lastDeliveredProvider))) {
                         lastDeliveredProvider = location.getProvider();
@@ -425,7 +429,11 @@ final class StandaloneLocationHooks {
                                 + " cached=" + cached);
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    fail(locationError, "无法转换系统定位结果");
+                    if (config.single) {
+                        fail(locationError, "无法转换系统定位结果");
+                    } else {
+                        Log.w(TAG, "本次系统位置转换失败，继续等待下一次回调");
+                    }
                 }
             }
 

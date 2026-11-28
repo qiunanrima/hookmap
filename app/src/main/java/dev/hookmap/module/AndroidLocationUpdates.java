@@ -21,7 +21,7 @@ final class AndroidLocationUpdates {
         private boolean lastGps;
         private float lastAccuracy;
 
-        boolean accept(Location fix, boolean cached) {
+        boolean shouldDeliver(Location fix, boolean cached) {
             long time = fix.getElapsedRealtimeNanos();
             boolean gps = !cached && LocationManager.GPS_PROVIDER.equals(fix.getProvider());
             float accuracy = fix.hasAccuracy() ? fix.getAccuracy() : Float.POSITIVE_INFINITY;
@@ -31,10 +31,13 @@ final class AndroidLocationUpdates {
             if (lastGps && !gps && time - lastTime < GPS_FRESH_NS && accuracy >= lastAccuracy) {
                 return false;
             }
-            lastTime = time;
-            lastGps = gps;
-            lastAccuracy = accuracy;
             return true;
+        }
+
+        void delivered(Location fix, boolean cached) {
+            lastTime = fix.getElapsedRealtimeNanos();
+            lastGps = !cached && LocationManager.GPS_PROVIDER.equals(fix.getProvider());
+            lastAccuracy = fix.hasAccuracy() ? fix.getAccuracy() : Float.POSITIVE_INFINITY;
         }
     }
 

@@ -76,7 +76,7 @@ final class SystemLocationSource implements InvocationHandler {
 
             @Override
             public void onLocationChanged(Location location) {
-                if (subscription != this || !selection.accept(location, false)) {
+                if (subscription != this || !selection.shouldDeliver(location, false)) {
                     return;
                 }
                 try {
@@ -88,13 +88,13 @@ final class SystemLocationSource implements InvocationHandler {
                         mapLocation.setLatitude(latitude.getDouble(converted));
                         mapLocation.setLongitude(longitude.getDouble(converted));
                         deliver.invoke(callback, mapLocation);
+                        selection.delivered(location, false);
                         if (!java.util.Objects.equals(lastProvider, location.getProvider())) {
                             lastProvider = location.getProvider();
                             Log.i(TAG, "地图蓝点已收到系统位置，provider=" + location.getProvider());
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    stopUpdates();
                     // The SDK exception message may contain the input coordinates.
                     Log.w(TAG, "坐标转换或高德定位回调失败");
                 }

@@ -122,7 +122,7 @@ final class SdkFusionHooks {
 
         @Override public void onLocationChanged(Location location) {
             synchronized (SdkFusionHooks.this) {
-                if (active != this || !selection.accept(location, false)) {
+                if (active != this || !selection.shouldDeliver(location, false)) {
                     return;
                 }
                 try {
@@ -135,6 +135,7 @@ final class SdkFusionHooks {
                         return;
                     }
                     dispatch.invoke(receiver, point);
+                    selection.delivered(location, false);
                     if (!java.util.Objects.equals(lastProvider, location.getProvider())) {
                         Log.i(TAG, "已向 SDK 基础位置回调提交系统位置 provider=" + location.getProvider());
                         lastProvider = location.getProvider();
