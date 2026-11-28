@@ -4,7 +4,7 @@
 
 ## 系统定位
 
-在高德地图 17.02.0.2010 中，模块接管 SDKH 的融合定位请求，通过 Android `LocationManager` 订阅真实位置。系统位置经宿主的 `TypeConverter` 送入原有基础位置回调，沿用宿主的坐标处理。宿主停止融合请求时释放系统订阅。定位上下文尚未初始化或系统订阅失败时，该次会话继续使用宿主实现。可用 `adb logcat -s HookMapFusion HookMapLocation` 核对订阅与回调。
+在高德地图 17.02.0.2010 中，模块在 SDKH 的连续定位入口请求 GPS_ONLY 模式。宿主负责启动、监听和停止定位。模块保留请求间隔、距离和监听器。模式发生替换时可在 HookMapFusion 日志中看到原模式。详见[定位排查复盘](定位排查复盘.md)。
 
 模块在宿主通过 `MapView`、`TextureMapView` 或高德地图 Fragment 等控件调用 `getMap()` 时安装系统定位源。该地图后续设置定位源时，模块继续使用系统定位源。定位图层仍由宿主通过 `AMap.setMyLocationEnabled(...)` 控制。关闭定位图层或销毁地图控件时移除系统监听。
 
