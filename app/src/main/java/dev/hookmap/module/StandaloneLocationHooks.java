@@ -39,6 +39,8 @@ final class StandaloneLocationHooks {
     private final Method cacheLifetime;
     private final Method setLocationType;
     private final Method setSatellites;
+    private final Method qualityReport;
+    private final Method setReportSatellites;
     private final Method setGpsAccuracyStatus;
     private final Method markTestLocation;
     private final int gpsTypeCode;
@@ -76,6 +78,14 @@ final class StandaloneLocationHooks {
         cacheLifetime = option.getMethod("getLastLocationLifeCycle");
         setLocationType = result.getMethod("setLocationType", int.class);
         setSatellites = optionalIntSetter(result, "setSatellites");
+        Method report;
+        try {
+            report = result.getMethod("getLocationQualityReport");
+        } catch (NoSuchMethodException ignored) {
+            report = null;
+        }
+        qualityReport = report;
+        setReportSatellites = report == null ? null : optionalIntSetter(report.getReturnType(), "setGPSSatellites");
         setGpsAccuracyStatus = optionalIntSetter(result, "setGpsAccuracyStatus");
         markTestLocation = result.getMethod("setMock", boolean.class);
         gpsTypeCode = result.getField("LOCATION_TYPE_GPS").getInt(null);
@@ -353,6 +363,12 @@ final class StandaloneLocationHooks {
                 if (count >= 0) {
                     if (setSatellites != null) {
                         setSatellites.invoke(result, count);
+                    }
+                    if (setReportSatellites != null) {
+                        Object report = qualityReport.invoke(result);
+                        if (report != null) {
+                            setReportSatellites.invoke(report, count);
+                        }
                     }
                     if (setGpsAccuracyStatus != null) {
                         int status = count == 0 ? -1 : (count >= 4 ? 1 : 0);
