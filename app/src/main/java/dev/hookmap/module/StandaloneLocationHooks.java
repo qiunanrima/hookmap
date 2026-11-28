@@ -2,10 +2,13 @@ package dev.hookmap.module;
 
 import android.content.Context;
 import android.location.Location;
+import android.location.GnssStatus;
+import android.location.LocationManager;
 import android.location.LocationListener;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.lang.ref.WeakReference;
@@ -320,6 +323,7 @@ final class StandaloneLocationHooks {
             if (request != null) {
                 handler.removeCallbacks(request.timeout);
                 updates.stop(request);
+                request.stopSatelliteStatus();
             }
         }
 
@@ -360,6 +364,9 @@ final class StandaloneLocationHooks {
                 setLocationType.invoke(result, gpsTypeCode);
                 Bundle extras = raw.getExtras();
                 int count = extras == null ? -1 : extras.getInt("satellites", -1);
+                if (count < 0 && active != null && !raw.isFromMockProvider()) {
+                    count = active.satelliteCountFor(raw);
+                }
                 if (count >= 0) {
                     if (setSatellites != null) {
                         setSatellites.invoke(result, count);
@@ -383,7 +390,11 @@ final class StandaloneLocationHooks {
             return result;
         }
 
-        private final class Request implements LocationListener {
+        private final class Request extends GnssStatus.Callback implements LocationListener {
+            private static final long STATUS_MAX_AGE_NS = 3_000_000_000L;
+            private LocationManager statusManager;
+            private int usedSatellites = -1;
+            private long statusTime;
             final Runnable timeout = () -> fail(locationError, "等待系统定位超时");
             private final Options config;
             private final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
@@ -401,6 +412,17 @@ final class StandaloneLocationHooks {
                         return;
                     }
                     status = updates.start(config.mode, config.interval, 0f, this, handler.getLooper());
+                    if (status == AndroidLocationUpdates.Status.SUBSCRIBED
+                            && config.mode != AndroidLocationUpdates.Mode.NETWORK) {
+                        LocationManager manager = context.getSystemService(LocationManager.class);
+                        try {
+                            if (manager != null && manager.registerGnssStatusCallback(this, handler)) {
+                                statusManager = manager;
+                            }
+                        } catch (SecurityException ignored) {
+                            // A coarse-only client can still receive network positions.
+                        }
+                    }
                     if (status == AndroidLocationUpdates.Status.SUBSCRIBED && config.single) {
                         handler.postDelayed(timeout, SINGLE_FIX_TIMEOUT_MS);
                     }
@@ -414,6 +436,41 @@ final class StandaloneLocationHooks {
                     if (recent != null) {
                         deliverLocation(recent, true);
                     }
+                }
+            }
+
+            @Override
+            public void onSatelliteStatusChanged(GnssStatus status) {
+                int used = 0;
+                for (int i = 0; i < status.getSatelliteCount(); i++) {
+                    if (status.usedInFix(i)) {
+                        used++;
+                    }
+                }
+                usedSatellites = used;
+                statusTime = SystemClock.elapsedRealtimeNanos();
+            }
+
+            @Override
+            public void onStopped() {
+                usedSatellites = -1;
+            }
+
+            int satelliteCountFor(Location fix) {
+                long now = SystemClock.elapsedRealtimeNanos();
+                long fixAge = now - fix.getElapsedRealtimeNanos();
+                return now - statusTime <= STATUS_MAX_AGE_NS && fixAge >= 0 && fixAge <= STATUS_MAX_AGE_NS
+                        ? usedSatellites : -1;
+            }
+
+            void stopSatelliteStatus() {
+                if (statusManager != null) {
+                    try {
+                        statusManager.unregisterGnssStatusCallback(this);
+                    } catch (SecurityException ignored) {
+                        // The host may have revoked fine location while tracking.
+                    }
+                    statusManager = null;
                 }
             }
 
