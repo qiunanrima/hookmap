@@ -71,15 +71,14 @@ final class SystemLocationSource implements InvocationHandler {
         }
 
         LocationListener listener = new LocationListener() {
-            private long lastNanos;
+            private final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
             private String lastProvider;
 
             @Override
             public void onLocationChanged(Location location) {
-                if (subscription != this || location.getElapsedRealtimeNanos() <= lastNanos) {
+                if (subscription != this || !selection.accept(location, false)) {
                     return;
                 }
-                lastNanos = location.getElapsedRealtimeNanos();
                 try {
                     Object point = pointConstructor.newInstance(location.getLatitude(), location.getLongitude());
                     setPoint.invoke(converter, point);

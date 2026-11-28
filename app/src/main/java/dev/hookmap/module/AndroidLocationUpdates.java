@@ -15,6 +15,29 @@ final class AndroidLocationUpdates {
     enum Mode { AUTO, GPS, NETWORK }
     enum Status { SUBSCRIBED, NO_PERMISSION, NO_PROVIDER }
 
+    static final class FixSelection {
+        private static final long GPS_FRESH_NS = 5_000_000_000L;
+        private long lastTime = -1;
+        private boolean lastGps;
+        private float lastAccuracy;
+
+        boolean accept(Location fix, boolean cached) {
+            long time = fix.getElapsedRealtimeNanos();
+            boolean gps = !cached && LocationManager.GPS_PROVIDER.equals(fix.getProvider());
+            float accuracy = fix.hasAccuracy() ? fix.getAccuracy() : Float.POSITIVE_INFINITY;
+            if (time < lastTime || (time == lastTime && (!gps || lastGps))) {
+                return false;
+            }
+            if (lastGps && !gps && time - lastTime < GPS_FRESH_NS && accuracy >= lastAccuracy) {
+                return false;
+            }
+            lastTime = time;
+            lastGps = gps;
+            lastAccuracy = accuracy;
+            return true;
+        }
+    }
+
     private final Context context;
     private final LocationManager manager;
 

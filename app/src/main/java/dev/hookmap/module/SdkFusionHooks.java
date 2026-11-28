@@ -112,7 +112,8 @@ final class SdkFusionHooks {
     private final class Subscription implements LocationListener {
         final AndroidLocationUpdates updates;
         final Object receiver;
-        boolean delivered;
+        final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
+        String lastProvider;
 
         Subscription(Context context, Object receiver) {
             updates = new AndroidLocationUpdates(context);
@@ -121,7 +122,7 @@ final class SdkFusionHooks {
 
         @Override public void onLocationChanged(Location location) {
             synchronized (SdkFusionHooks.this) {
-                if (active != this) {
+                if (active != this || !selection.accept(location, false)) {
                     return;
                 }
                 try {
@@ -134,9 +135,9 @@ final class SdkFusionHooks {
                         return;
                     }
                     dispatch.invoke(receiver, point);
-                    if (!delivered) {
+                    if (!java.util.Objects.equals(lastProvider, location.getProvider())) {
                         Log.i(TAG, "已向 SDK 基础位置回调提交系统位置 provider=" + location.getProvider());
-                        delivered = true;
+                        lastProvider = location.getProvider();
                     }
                 } catch (ReflectiveOperationException | RuntimeException error) {
                     Log.w(TAG, "系统位置交付失败", error);

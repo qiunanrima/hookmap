@@ -369,7 +369,7 @@ final class StandaloneLocationHooks {
         private final class Request implements LocationListener {
             final Runnable timeout = () -> fail(locationError, "等待系统定位超时");
             private final Options config;
-            private long lastNanos;
+            private final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
             private String lastDeliveredProvider;
             private boolean lastDeliveryCached;
 
@@ -409,11 +409,9 @@ final class StandaloneLocationHooks {
                 try {
                     Object result;
                     synchronized (Client.this) {
-                        long time = location.getElapsedRealtimeNanos();
-                        if (active != this || time <= lastNanos) {
+                        if (active != this || !selection.accept(location, cached)) {
                             return;
                         }
-                        lastNanos = time;
                         result = createResult(location, config.offset, cached);
                         last = new Location(location);
                         lastOffset = config.offset;
