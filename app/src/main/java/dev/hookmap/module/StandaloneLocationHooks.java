@@ -370,7 +370,8 @@ final class StandaloneLocationHooks {
             final Runnable timeout = () -> fail(locationError, "等待系统定位超时");
             private final Options config;
             private long lastNanos;
-            private boolean delivered;
+            private String lastDeliveredProvider;
+            private boolean lastDeliveryCached;
 
             Request(Options config) {
                 this.config = config;
@@ -418,8 +419,10 @@ final class StandaloneLocationHooks {
                         lastOffset = config.offset;
                     }
                     boolean reachedListener = dispatch(result, config.single);
-                    if (reachedListener && !delivered) {
-                        delivered = true;
+                    if (reachedListener && (cached != lastDeliveryCached
+                            || !java.util.Objects.equals(location.getProvider(), lastDeliveredProvider))) {
+                        lastDeliveredProvider = location.getProvider();
+                        lastDeliveryCached = cached;
                         Log.i(TAG, "宿主独立定位监听器已接收系统位置，provider=" + location.getProvider()
                                 + " cached=" + cached);
                     }

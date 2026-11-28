@@ -72,7 +72,7 @@ final class SystemLocationSource implements InvocationHandler {
 
         LocationListener listener = new LocationListener() {
             private long lastNanos;
-            private boolean delivered;
+            private String lastProvider;
 
             @Override
             public void onLocationChanged(Location location) {
@@ -89,8 +89,8 @@ final class SystemLocationSource implements InvocationHandler {
                         mapLocation.setLatitude(latitude.getDouble(converted));
                         mapLocation.setLongitude(longitude.getDouble(converted));
                         deliver.invoke(callback, mapLocation);
-                        if (!delivered) {
-                            delivered = true;
+                        if (!java.util.Objects.equals(lastProvider, location.getProvider())) {
+                            lastProvider = location.getProvider();
                             Log.i(TAG, "地图蓝点已收到系统位置，provider=" + location.getProvider());
                         }
                     }
@@ -108,7 +108,7 @@ final class SystemLocationSource implements InvocationHandler {
 
         subscription = listener;
         AndroidLocationUpdates.Status status = updates.start(
-                AndroidLocationUpdates.Mode.AUTO, 2_000L, 1f, listener, main.getLooper());
+                AndroidLocationUpdates.Mode.AUTO, 2_000L, 0f, listener, main.getLooper());
         if (status != AndroidLocationUpdates.Status.SUBSCRIBED) {
             subscription = null;
             Log.w(TAG, "无法启动系统定位源 (" + status + ")");
