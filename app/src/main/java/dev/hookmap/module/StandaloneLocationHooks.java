@@ -363,7 +363,9 @@ final class StandaloneLocationHooks {
             } else if ("gps".equals(raw.getProvider())) {
                 setLocationType.invoke(result, gpsTypeCode);
                 Bundle extras = raw.getExtras();
-                int count = extras == null ? -1 : extras.getInt("satellites", -1);
+                int extraCount = extras == null ? -1 : extras.getInt("satellites", -1);
+                int count = extraCount;
+                boolean reportUpdated = false;
                 if (count < 0 && active != null && !raw.isFromMockProvider()) {
                     count = active.satelliteCountFor(raw);
                 }
@@ -375,12 +377,20 @@ final class StandaloneLocationHooks {
                         Object report = qualityReport.invoke(result);
                         if (report != null) {
                             setReportSatellites.invoke(report, count);
+                            reportUpdated = true;
                         }
                     }
                     if (setGpsAccuracyStatus != null) {
                         int status = count == 0 ? -1 : (count >= 4 ? 1 : 0);
                         setGpsAccuracyStatus.invoke(result, status);
                     }
+                }
+                if (active != null && active.gpsReceived == 1) {
+                    long ageMs = (SystemClock.elapsedRealtimeNanos() - raw.getElapsedRealtimeNanos()) / 1_000_000L;
+                    Log.i(TAG, "GNSS request=" + active.traceId + " first GPS converted ageMs=" + ageMs
+                            + " accuracyM=" + (raw.hasAccuracy() ? raw.getAccuracy() : "unknown")
+                            + " mock=" + raw.isFromMockProvider() + " extraSatellites=" + extraCount
+                            + " selectedSatellites=" + count + " qualityReportUpdated=" + reportUpdated);
                 }
             } else if ("network".equals(raw.getProvider())) {
                 setLocationType.invoke(result, networkTypeCode);
@@ -395,6 +405,11 @@ final class StandaloneLocationHooks {
             private LocationManager statusManager;
             private int usedSatellites = -1;
             private long statusTime;
+            private final String traceId = Integer.toHexString(System.identityHashCode(this));
+            private long lastStatusLog;
+            private int gpsReceived;
+            private int gpsFiltered;
+            private int gpsDelivered;
             final Runnable timeout = () -> fail(locationError, "等待系统定位超时");
             private final Options config;
             private final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
@@ -426,6 +441,8 @@ final class StandaloneLocationHooks {
                     if (status == AndroidLocationUpdates.Status.SUBSCRIBED && config.single) {
                         handler.postDelayed(timeout, SINGLE_FIX_TIMEOUT_MS);
                     }
+                    Log.i(TAG, "GNSS request=" + traceId + " mode=" + config.mode + " single=" + config.single
+                            + " subscription=" + status + " statusCallback=" + (statusManager != null));
                 }
                 if (status != AndroidLocationUpdates.Status.SUBSCRIBED) {
                     boolean denied = status == AndroidLocationUpdates.Status.NO_PERMISSION;
@@ -447,8 +464,14 @@ final class StandaloneLocationHooks {
                         used++;
                     }
                 }
+                boolean fixAvailabilityChanged = (used > 0) != (usedSatellites > 0);
                 usedSatellites = used;
                 statusTime = SystemClock.elapsedRealtimeNanos();
+                if (lastStatusLog == 0 || fixAvailabilityChanged || statusTime - lastStatusLog >= 15_000_000_000L) {
+                    lastStatusLog = statusTime;
+                    Log.i(TAG, "GNSS request=" + traceId + " visible=" + status.getSatelliteCount() + " used=" + used
+                            + " gpsReceived=" + gpsReceived + " filtered=" + gpsFiltered + " delivered=" + gpsDelivered);
+                }
             }
 
             @Override
@@ -480,10 +503,20 @@ final class StandaloneLocationHooks {
             }
 
             private void deliverLocation(Location location, boolean cached) {
+                boolean gps = !cached && LocationManager.GPS_PROVIDER.equals(location.getProvider());
                 try {
                     Object result;
                     synchronized (Client.this) {
-                        if (active != this || !selection.shouldDeliver(location, cached)) {
+                        if (active != this) {
+                            return;
+                        }
+                        if (gps) {
+                            gpsReceived++;
+                        }
+                        if (!selection.shouldDeliver(location, cached)) {
+                            if (gps && ++gpsFiltered == 1) {
+                                Log.i(TAG, "GNSS request=" + traceId + " first filtered GPS");
+                            }
                             return;
                         }
                         result = createResult(location, config.offset, cached);
@@ -493,6 +526,11 @@ final class StandaloneLocationHooks {
                     boolean reachedListener = dispatch(result, config.single);
                     if (reachedListener) {
                         selection.delivered(location, cached);
+                        if (gps && ++gpsDelivered == 1) {
+                            Log.i(TAG, "GNSS request=" + traceId + " first GPS delivered");
+                        }
+                    } else if (gps) {
+                        Log.w(TAG, "GNSS request=" + traceId + " GPS callback did not reach a listener");
                     }
                     if (reachedListener && (cached != lastDeliveryCached
                             || !java.util.Objects.equals(location.getProvider(), lastDeliveredProvider))) {
