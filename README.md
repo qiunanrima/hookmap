@@ -8,7 +8,7 @@
 
 模块在宿主通过 `MapView`、`TextureMapView` 或高德地图 Fragment 等控件调用 `getMap()` 时安装系统定位源。该地图后续设置定位源时，模块继续使用系统定位源。定位图层仍由宿主通过 `AMap.setMyLocationEnabled(...)` 控制。关闭定位图层或销毁地图控件时移除系统监听。
 
-定位由 Android `LocationManager` 提供。自动模式直接向系统 GPS 和网络定位源订阅；两者均无法注册时，Android 12 及以上再尝试系统融合提供者。模块将系统位置转换成高德地图坐标后交给定位蓝点。`HookMapLocation` 会记录接管、订阅和首个结果的来源，日志中省略经纬度。
+定位由 Android `LocationManager` 提供。自动模式订阅系统 GPS 和网络定位源。在 Android 12 及以上，还会同时订阅可用的系统融合定位源。模块将系统位置转换成高德地图坐标后交给定位蓝点。`HookMapLocation` 会记录接管、订阅和首个结果的来源，日志中省略经纬度。
 
 宿主 App 需声明 `ACCESS_COARSE_LOCATION`，需要精确定位时也声明 `ACCESS_FINE_LOCATION`。先通过宿主的正常授权流程授予权限、打开设备的系统定位，再开启地图定位图层。如果已开启图层后才授权，关闭再开启图层以重新订阅。
 

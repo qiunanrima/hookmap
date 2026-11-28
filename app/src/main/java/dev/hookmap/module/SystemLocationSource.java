@@ -73,6 +73,8 @@ final class SystemLocationSource implements InvocationHandler {
         LocationListener listener = new LocationListener() {
             private final AndroidLocationUpdates.FixSelection selection = new AndroidLocationUpdates.FixSelection();
             private String lastProvider;
+            private long lastLogMs;
+            private int delivered;
 
             @Override
             public void onLocationChanged(Location location) {
@@ -89,9 +91,13 @@ final class SystemLocationSource implements InvocationHandler {
                         mapLocation.setLongitude(longitude.getDouble(converted));
                         deliver.invoke(callback, mapLocation);
                         selection.delivered(location, false);
-                        if (!java.util.Objects.equals(lastProvider, location.getProvider())) {
+                        delivered++;
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (!java.util.Objects.equals(lastProvider, location.getProvider()) || now - lastLogMs >= 10_000) {
                             lastProvider = location.getProvider();
-                            Log.i(TAG, "地图蓝点已收到系统位置，provider=" + location.getProvider());
+                            lastLogMs = now;
+                            Log.i(TAG, "地图蓝点回调 provider=" + lastProvider + " delivered=" + delivered
+                                    + " ageMs=" + (now - location.getElapsedRealtimeNanos() / 1_000_000L));
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

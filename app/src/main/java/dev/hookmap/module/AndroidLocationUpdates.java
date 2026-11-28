@@ -62,14 +62,9 @@ final class AndroidLocationUpdates {
                 && request(LocationManager.GPS_PROVIDER, interval, distance, listener, looper);
         boolean network = mode != Mode.GPS
                 && request(LocationManager.NETWORK_PROVIDER, interval, distance, listener, looper);
-        if (gps || network) {
-            return Status.SUBSCRIBED;
-        }
-        if (mode == Mode.AUTO && Build.VERSION.SDK_INT >= 31
-                && request(LocationManager.FUSED_PROVIDER, interval, distance, listener, looper)) {
-            return Status.SUBSCRIBED;
-        }
-        return Status.NO_PROVIDER;
+        boolean fused = mode == Mode.AUTO && Build.VERSION.SDK_INT >= 31
+                && request(LocationManager.FUSED_PROVIDER, interval, distance, listener, looper);
+        return gps || network || fused ? Status.SUBSCRIBED : Status.NO_PROVIDER;
     }
 
     private boolean granted(String permission) {
