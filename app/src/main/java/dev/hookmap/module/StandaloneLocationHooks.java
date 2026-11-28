@@ -44,6 +44,7 @@ final class StandaloneLocationHooks {
     private final Method setSatellites;
     private final Method qualityReport;
     private final Method setReportSatellites;
+    private final Method setReportGpsStatus;
     private final Method setGpsAccuracyStatus;
     private final Method markTestLocation;
     private final int gpsTypeCode;
@@ -89,6 +90,7 @@ final class StandaloneLocationHooks {
         }
         qualityReport = report;
         setReportSatellites = report == null ? null : optionalIntSetter(report.getReturnType(), "setGPSSatellites");
+        setReportGpsStatus = report == null ? null : optionalIntSetter(report.getReturnType(), "setGpsStatus");
         setGpsAccuracyStatus = optionalIntSetter(result, "setGpsAccuracyStatus");
         markTestLocation = result.getMethod("setMock", boolean.class);
         gpsTypeCode = result.getField("LOCATION_TYPE_GPS").getInt(null);
@@ -355,6 +357,10 @@ final class StandaloneLocationHooks {
                 copy.setLongitude((double) longitude.invoke(converted));
             }
             Object result = resultConstructor.newInstance(copy);
+            Object report = qualityReport == null ? null : qualityReport.invoke(result);
+            if (report != null && setReportGpsStatus != null) {
+                setReportGpsStatus.invoke(report, updates.gpsProviderStatus());
+            }
             if (raw.isFromMockProvider()) {
                 markTestLocation.invoke(result, true);
             }
@@ -373,12 +379,9 @@ final class StandaloneLocationHooks {
                     if (setSatellites != null) {
                         setSatellites.invoke(result, count);
                     }
-                    if (setReportSatellites != null) {
-                        Object report = qualityReport.invoke(result);
-                        if (report != null) {
-                            setReportSatellites.invoke(report, count);
-                            reportUpdated = true;
-                        }
+                    if (report != null && setReportSatellites != null) {
+                        setReportSatellites.invoke(report, count);
+                        reportUpdated = true;
                     }
                     if (setGpsAccuracyStatus != null) {
                         int status = count == 0 ? -1 : (count >= 4 ? 1 : 0);

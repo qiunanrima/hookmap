@@ -9,6 +9,7 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 
 final class AndroidLocationUpdates {
@@ -73,6 +74,25 @@ final class AndroidLocationUpdates {
 
     private boolean granted(String permission) {
         return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // AMapLocationQualityReport GPS_STATUS_* values reflect availability, independently of a fix.
+    int gpsProviderStatus() {
+        try {
+            if (manager == null || !manager.getAllProviders().contains(LocationManager.GPS_PROVIDER)) {
+                return 1; // NOGPSPROVIDER
+            }
+            int mode = Settings.Secure.getInt(context.getContentResolver(), Settings.Secure.LOCATION_MODE, -1);
+            if (mode == Settings.Secure.LOCATION_MODE_BATTERY_SAVING) {
+                return 3; // MODE_SAVING
+            }
+            if (mode == Settings.Secure.LOCATION_MODE_OFF || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                return 2; // OFF
+            }
+            return granted(Manifest.permission.ACCESS_FINE_LOCATION) ? 0 : 4; // OK or NOGPSPERMISSION
+        } catch (SecurityException ignored) {
+            return 4;
+        }
     }
 
     Location recent(Mode mode, long maxAgeMs) {
